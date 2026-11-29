@@ -422,8 +422,8 @@ int main(int argc, char* argv[])
 	int col_padj = atoi(argv[4]);
 	strcpy(filei_genelist, argv[5]);//in_file	
 	int col_genome = atoi(argv[6]);
-	int size_deg_seg = atoi(argv[7]);
-	int nseq_deg = atoi(argv[8]);
+	int size_deg_seg = atoi(argv[7]);// number of genes per one DEG portion
+	int nseq_deg = atoi(argv[8]);// number of DEG portions
 	double size_nedeg_fraction = atof(argv[9]);// {no. of neDESs p-adj, FC, and adopted mono- di-content}/{no. of neDESs by p-adj & FC}
 	double padj_thr = atof(argv[10]); //0.05;	
 	strcpy(fileo_up_base, argv[11]);//out_file
@@ -434,6 +434,7 @@ int main(int argc, char* argv[])
 	int random = atoi(argv[16]); // 0no / 1yes permute RNA-seq genes with present padj & log2fold 	
 	strcpy(filei_moc, argv[17]);//in_file	
 	strcpy(filei_dic, argv[18]);//in_file		
+	printf("Start\t%s\t%d\t%d\n", filei_rnaseq, col_log2fold, col_padj);
 	strcpy(file_log, "backmat_err.txt");
 	int ndity = atoi(argv[19]);
 	double rat_nf_nb_max = 3;
@@ -713,7 +714,7 @@ int main(int argc, char* argv[])
 	}	
 	rewind(in_genelist);
 	
-	if (random == 1)
+/*	if (random == 1)
 	{
 		srand((unsigned)time(NULL));
 		int ngen_rna_good1 = ngen_rna_good - 1;
@@ -737,21 +738,11 @@ int main(int argc, char* argv[])
 					Mix(&rnaseq[i].gen_type, &rnaseq[i2].gen_type);
 					Mix(&rnaseq[i].padj, &rnaseq[i2].padj);
 					Mix(&rnaseq[i].log2fc, &rnaseq[i2].log2fc);
-					//char gene_id[100];
-					//memset(gene_id, '\0', sizeof(gene_id));
-					//int g1 = (int)strlen(genes[i]);
-					//int g2 = (int)strlen(genes[i2]);
-					//strcpy(gene_id, genes[i]);
-					//gene_id[g1] = '\0';
-					//strncpy(genes[i], genes[i2], g2);
-					//genes[i][g2] = '\0';
-					//strncpy(genes[i2], gene_id, g1);
-					//genes[i2][g1] = '\0';
 				}
 			}
 		}
 	}
-
+*/
 	int unknown_gen_type = -100000;
 	table_gene* gene;
 	gene = new table_gene[n_genes_tot];
@@ -1065,7 +1056,7 @@ int main(int argc, char* argv[])
 	}
 	if (BackMat(space_size, outlog) == -1)
 	{
-		printf("BackMat Error\n");
+		printf("BackMat Error\t%s\t%d\t%d\n", filei_rnaseq, col_log2fold, col_padj);
 		back_err++;
 		return -1;
 	}
@@ -1226,7 +1217,7 @@ int main(int argc, char* argv[])
 		if (thr_log2fc_nemin < 0)thr_log2fc_nemin = pow((double)2, thr_log2fc_nemin);
 	}
 			
-	/*if (random == 1)
+	if (random == 1)
 	{
 		int nseq_mix = ndegup + ndegdo + nseq_nondeg_mdc;
 		int* indices;
@@ -1251,7 +1242,7 @@ int main(int argc, char* argv[])
 			Mix(&gene[i1].sim, &gene[i2].sim);																		
 		}
 		delete[] indices;
-	}*/
+	}
 	int countcas = 0;
 	int lost[5] = { 0,0,0,0,0 };
 	for (i = 0; i < n_genes_tot; i++)
