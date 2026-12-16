@@ -7,11 +7,20 @@
 #include  <time.h>
 #include <cmath>
 
-#define SPACESIZE 11
+#define SPACESIZE 11 // 10 di + 1 mo
+#define TEN 10 // no. of din. compl. pairs
+
 double uw[SPACESIZE][SPACESIZE];
 
 #define Min(a,b) ((a)>(b))? (b):(a);
 #define Max(a,b) ((a)>(b))? (a):(b);
+int compare_qq(const void* X1, const void* X2)
+{
+	double X = (*(double*)X1 - *(double*)X2);
+	if (X > 0)return 1;
+	if (X < 0)return -1;
+	return 0;
+}
 //genes without names
 struct table_gene
 {
@@ -20,13 +29,14 @@ struct table_gene
 	double log2fc;
 	double padj;
 	int gen_type; // -1 padj or FC absent or out of range, 0 non-DEG wrong by FC, 1 non-DEG(padj,FC), 2up, 3down, -100000 default		
-	double moc;// c/g
-	double dic[SPACESIZE - 1]; // 10 dibucl types
+	double vec[SPACESIZE];
+	//double moc;// c/g
+	//double dic[TEN]; // 10 dibucl types
 	int type; // 0 non-DEG without mono- di- content, >0 / <0 up-DEG / down-DEG
-	int sim; // 1 non-DEGs similar by mono- di- content, 0 all others
-	double rm_up; //mahalanobis distance
-	double rm_do; //mahalanobis distance
-	double rm2;
+	int simu; // 1 non-DEGs is selected for up-DEGs, 0 non-DEGs is not selected	
+	int simd; // 1 non-DEGs is selected for down-DEGs, 0 non-DEGs is not selected	
+	int simi; // intermediate up and down non-DEG-selection
+	int hei;//number of time gene selected - for DEGs only
 };
 // rnaseq table filtered for crireria in two columns log2Fold & p-adj to extract list of up- & down regulated DEGs & not DEGs
 struct table_rna
@@ -60,8 +70,22 @@ int compare_padj(const void* X1, const void* X2)//descending
 	struct table_gene* S2 = (struct table_gene*)X2;
 	double dif = S1->padj - S2->padj;
 	if (dif > 0)return 1;
-	else return -1;
-	return 0;
+	else
+	{
+		if (dif < 0)return -1;
+		else
+		{
+			double abs1 = fabs(S1->log2fc);
+			double abs2 = fabs(S2->log2fc);
+			double difFC = abs1 - abs2;
+			if (difFC > 0)return -1;
+			else
+			{
+				if (dif < 0)return 1;
+				else return 0;
+			}
+		}
+	}	
 }
 int compare_fc_top(const void* X1, const void* X2)//ascending
 {
@@ -100,17 +124,6 @@ int compare_fc_bottom(const void* X1, const void* X2)//ascending
 			else return -1;
 		}
 	}
-	return 0;
-}
-int compare_mah(const void* X1, const void* X2)//ascending
-{
-	struct table_gene* S1 = (struct table_gene*)X1;
-	struct table_gene* S2 = (struct table_gene*)X2;
-	double rm1 = S1->rm2;
-	double rm2 = S2->rm2;
-	double dif = rm1 - rm2;
-	if (dif < 0)return -1;
-	else return 1;
 	return 0;
 }
 int StrNStr(char* str, char c, int n)
@@ -210,7 +223,7 @@ void MinusStr1(int size, int j, int j0, double buf, double b[SPACESIZE][SPACESIZ
 		b[j][k] -= buf * b[j0][k];
 	}
 }
-void MinusStr2(int size, int j, int j0, double buf, double b[SPACESIZE][SPACESIZE])
+void MinusStr2(int j, int j0, double buf, double b[SPACESIZE][SPACESIZE])
 {
 	int k;
 	b[j][j0] = 0;
@@ -229,7 +242,7 @@ void MinusStr(int size, int j, int j0, double buf, double b[SPACESIZE][SPACESIZE
 		b[j][k] -= buf * b[j0][k];
 	}
 }
-int BackMat(int size, FILE* out)
+int BackMat(int size)
 {
 	int i, j;
 	double buf, b[SPACESIZE][SPACESIZE];
@@ -256,7 +269,7 @@ int BackMat(int size, FILE* out)
 			MinusStr(size, i, j, buf, b);
 			if (fabs(buf) < 1e-035)
 			{
-				fprintf(out, "\n1back %g(%d,%d) bij%g(%d,%d)\t", uw[i][j], i, j, b[i][j], i, j);
+				printf("\n1back %g(%d,%d) bij%g(%d,%d)\t", uw[i][j], i, j, b[i][j], i, j);
 				//fprintf(out,"%g(%d)\n",uw[j][j],j);
 				return -1;
 				//
@@ -270,11 +283,11 @@ int BackMat(int size, FILE* out)
 		{
 			if (uw[i][j] == 0)continue;
 			buf = uw[i][j] / uw[j][j];
-			MinusStr2(size, i, j, buf, uw);
+			MinusStr2(i, j, buf, uw);
 			MinusStr(size, i, j, buf, b);
 			if (fabs(buf) < 1e-035)
 			{
-				fprintf(out, "\n2back %g(%d,%d) bij%g(%d,%d)\t", uw[i][j], i, j, b[i][j], i, j);
+				printf("\n2back %g(%d,%d) bij%g(%d,%d)\t", uw[i][j], i, j, b[i][j], i, j);
 				//fprintf(out,"%g(%d)\n",uw[j][j],j);
 				//
 				return -1;
@@ -287,7 +300,7 @@ int BackMat(int size, FILE* out)
 		buf = uw[i][i];
 		if (fabs(buf) < 1e-030)
 		{
-			fprintf(out, "\nback3 %g %d\t", uw[i][i], i);
+			printf("\nback3 %g %d\t", uw[i][i], i);
 			return -1;
 		}
 		for (j = 0; j < size; j++)
@@ -400,20 +413,20 @@ double BackLaplace(double u)
 }
 int main(int argc, char* argv[])
 {
-	int i, j, k;
+	int i, j, k, m;
 	char d[15000], dmi[300], ddi[300];
-	char filei_genelist[300], filei_rnaseq[300], fileo_up_base[300], fileo_do_base[300], fileo_no_base[300], fileo_up[300], fileo_do[300], fileo_no[300], fileo_sta[80];
-	char filei_moc[300], filei_dic[300], file_log[300];
+	char filei_genelist[300], filei_rnaseq[300], fileo_up_base[300], fileo_do_base[300], fileo_noup[300], fileo_nodo[300], fileo_up[300], fileo_do[300], fileo_sta[80];
+	char filei_moc[300], filei_dic[300];
 	FILE* in_genelist, * in_rnaseq, * in_moc, * in_dic;
 	FILE* out_sta;
-	FILE** out_up, ** out_do, ** out_no, * outlog;
+	FILE** out_up, ** out_do, * out_noup, * out_nodo;
 
-	if (argc != 20)
+	if (argc != 21)
 	{
-		puts("Sintax: 1file rnaseq table, 2,3,4int columns gene_id,log2Fold,padj 5file all_gene's_ID_list 6int columns gene_id ");
-		puts("7int #DEGcount per segment (default 50) 8int number of segments (default 5) 9int fraction {#notDEG (#DEGs)mono-dicontent,p-adj &FC}/{#notDEG (#DEGs)p-adj &FC}) 10double p-adj (default 0.05)");
-		puts("11file_out_upDEG(0,1) 12file_out_downDEG(0,1) 13file_out_noDEG(0,1) 14int reverse up/down (1yes 0no) 15int 1 / -1 take DEGs from the top / bottom of |log2fold|");
-		puts("16int randomization 0no=default 1yes 17file_in_mono_content 18file_in_di_content 19 #dinucleotide types 1CG 4AT,TA,CG,GC 10All10");
+		puts("Sintax: 1file rnaseq table, 2,3,4int columns gene_id,log2fc,padj 5file all_genes_ID_list 6int columns gene_id 7int #DEGcount per segment (default 25 or 50)");
+		puts("8int number of segments (default 5) 9double fraction of distribution(positive sequences) 10double p-adj (default 0.05) 11file_out_upDEG(0,1) 12file_out_downDEG(0,1)");
+		puts("13file_out up-non-DEG(0,1) 14file_out down-non-DEG(0,1) 15int reverse up/down (1yes 0no) 16int 1/-1 take DEGs from the top/bottom of |log2fold|");
+		puts("17int randomization 0no=default 1yes 18file_in_mono_content 19file_in_di_content 20 #dinucleotide types 1CG 4AT,TA,CG,GC 10All10");
 		return -1;
 	}
 	strcpy(filei_rnaseq, argv[1]);//out_file
@@ -422,29 +435,33 @@ int main(int argc, char* argv[])
 	int col_padj = atoi(argv[4]);
 	strcpy(filei_genelist, argv[5]);//in_file	
 	int col_genome = atoi(argv[6]);
-	int size_deg_seg = atoi(argv[7]);// number of genes per one DEG portion
+	int size_deg_seg[2];
+	size_deg_seg[0] = size_deg_seg[1] = atoi(argv[7]);// number of genes per one DEG portion, -1 mean all up- & down DEGs
 	int nseq_deg = atoi(argv[8]);// number of DEG portions
-	double size_nedeg_fraction = atof(argv[9]);// {no. of neDESs p-adj, FC, and adopted mono- di-content}/{no. of neDESs by p-adj & FC}
+	double fraction_positive_dist = atof(argv[9]);//default 0.99 maximal percentiile fraction of Mahalanobis Distnace distribution for positive sequences from their average
 	double padj_thr = atof(argv[10]); //0.05;	
 	strcpy(fileo_up_base, argv[11]);//out_file
 	strcpy(fileo_do_base, argv[12]);//out_file	
-	strcpy(fileo_no_base, argv[13]);//out_file
-	int rev = atoi(argv[14]);
-	int border = atoi(argv[15]); // 1 / -1 take DEGs with highest / lowest |log2fold| values	
-	int random = atoi(argv[16]); // 0no / 1yes permute RNA-seq genes with present padj & log2fold 	
-	strcpy(filei_moc, argv[17]);//in_file	
-	strcpy(filei_dic, argv[18]);//in_file		
-	printf("Start\t%s\t%d\t%d\n", filei_rnaseq, col_log2fold, col_padj);
-	strcpy(file_log, "backmat_err.txt");
-	int ndity = atoi(argv[19]);
-	double rat_nf_nb_max = 3;
-	int back_err = 0;
-	double z_sco_thr = BackLaplace(size_nedeg_fraction);
-	if (z_sco_thr == -10000)
+	strcpy(fileo_noup, argv[13]);//out_file
+	strcpy(fileo_nodo, argv[14]);//out_file
+	int rev = atoi(argv[15]);
+	int border = atoi(argv[16]); // 1 / -1 take DEGs with highest / lowest |log2fold| values	
+	int random = atoi(argv[17]); // 0no / 1yes permute RNA-seq genes with present padj & log2fold 	
+	strcpy(filei_moc, argv[18]);//in_file	
+	strcpy(filei_dic, argv[19]);//in_file		
+	//printf("Start\t%s\t%d\t%d\n", filei_rnaseq, col_log2fold, col_padj);	
+	int ndity = atoi(argv[20]);
+
+	int max_for_back_ratio = 5;
+	double max_not_found_fraction = 0.01;
+	int back_err = 0;	
+	
+   /*double z_sco_thr = BackLaplace(size_nedeg_fraction);
+		if (z_sco_thr == -10000)
 	{
 		printf("Wrong size_nedeg_fraction = %f parameter, only values (0, 1) are allowed!\n", size_nedeg_fraction);
 		return -1;
-	}
+	}*/
 	{
 		int allowv[3] = { 1,4,10 };
 		int ndity_test = 0;
@@ -462,7 +479,6 @@ int main(int argc, char* argv[])
 	}	
 	int space_size = 1 + ndity, space_size1 = ndity;
 
-	int size_deg_min = size_deg_seg * nseq_deg;
 	col_gene--;
 	col_log2fold--;
 	col_padj--;
@@ -472,9 +488,7 @@ int main(int argc, char* argv[])
 	if (out_up == NULL) { printf("Not  enough memory!"); return -1; }
 	out_do = new FILE * [nseq_deg];
 	if (out_do == NULL) { printf("Not  enough memory!"); return -1; }
-	out_no = new FILE * [nseq_deg];
-	if (out_no == NULL) { printf("Not  enough memory!"); return -1; }
-
+	
 	if ((in_rnaseq = fopen(filei_rnaseq, "rt")) == NULL)
 	{
 		printf("Input file %s can't be opened!\n", filei_rnaseq);
@@ -497,22 +511,29 @@ int main(int argc, char* argv[])
 	}
 	if (rev == 0)
 	{
+		if ((out_noup = fopen(fileo_noup, "wt")) == NULL)
+		{
+			printf("Input file %s can't be opened!\n", fileo_noup);
+			return -1;
+		}
+		if ((out_nodo = fopen(fileo_nodo, "wt")) == NULL)
+		{
+			printf("Input file %s can't be opened!\n", fileo_nodo);
+			return -1;
+		}
 		for (j = 0; j < nseq_deg; j++)
 		{
 			strcpy(fileo_up, fileo_up_base);
-			strcpy(fileo_do, fileo_do_base);
-			strcpy(fileo_no, fileo_no_base);
+			strcpy(fileo_do, fileo_do_base);			
 			if (nseq_deg > 1)
 			{
 				char buf[3];
 				memset(buf, '\0', sizeof(buf));
 				snprintf(buf, sizeof(buf), "%d", j + 1);
 				strcat(fileo_up, "_");
-				strcat(fileo_do, "_");
-				strcat(fileo_no, "_");
+				strcat(fileo_do, "_");				
 				strcat(fileo_up, buf);
-				strcat(fileo_do, buf);
-				strcat(fileo_no, buf);
+				strcat(fileo_do, buf);				
 			}
 			if ((out_up[j] = fopen(fileo_up, "wt")) == NULL)
 			{
@@ -523,32 +544,34 @@ int main(int argc, char* argv[])
 			{
 				printf("Input file %s can't be opened!\n", fileo_do);
 				return -1;
-			}
-			if ((out_no[j] = fopen(fileo_no, "wt")) == NULL)
-			{
-				printf("Input file %s can't be opened!\n", fileo_no);
-				return -1;
-			}
+			}			
 		}
 	}
 	else
 	{
+		if ((out_noup = fopen(fileo_nodo, "wt")) == NULL)
+		{
+			printf("Input file %s can't be opened!\n", fileo_nodo);
+			return -1;
+		}
+		if ((out_nodo = fopen(fileo_noup, "wt")) == NULL)
+		{
+			printf("Input file %s can't be opened!\n", fileo_noup);
+			return -1;
+		}
 		for (j = 0; j < nseq_deg; j++)
 		{
 			strcpy(fileo_up, fileo_up_base);
-			strcpy(fileo_do, fileo_do_base);
-			strcpy(fileo_no, fileo_no_base);
+			strcpy(fileo_do, fileo_do_base);			
 			if (nseq_deg > 1)
 			{
 				char buf[3];
 				memset(buf, '\0', sizeof(buf));
 				snprintf(buf, sizeof(buf), "%d", j + 1);
 				strcat(fileo_up, "_");
-				strcat(fileo_do, "_");
-				strcat(fileo_no, "_");
+				strcat(fileo_do, "_");				
 				strcat(fileo_up, buf);
-				strcat(fileo_do, buf);
-				strcat(fileo_no, buf);
+				strcat(fileo_do, buf);				
 			}
 			if ((out_up[j] = fopen(fileo_do, "wt")) == NULL)
 			{
@@ -559,12 +582,7 @@ int main(int argc, char* argv[])
 			{
 				printf("Input file %s can't be opened!\n", fileo_up);
 				return -1;
-			}
-			if ((out_no[j] = fopen(fileo_no, "wt")) == NULL)
-			{
-				printf("Input file %s can't be opened!\n", fileo_no);
-				return -1;
-			}
+			}			
 		}
 	}
 	strcpy(fileo_sta, "table_rnaseq_knife.txt");
@@ -590,6 +608,12 @@ int main(int argc, char* argv[])
 			printf("1st time Rnaseq table parsing failed! Input file %s reading error\n %s!", filei_rnaseq, d);
 			return -1;
 		}
+		/*char buf[100];
+		memset(buf, '\0', sizeof(buf));
+		double log2fc = UnderStolDouble(d, col_log2fold, buf, sizeof(buf), tab);
+		memset(buf, '\0', sizeof(buf));
+		double padj = UnderStolDouble(d, col_padj, buf, sizeof(buf), tab);
+		if (log2fc != -10000 && padj != -10000)*/
 		ngene_rnaseq++;
 	} while (fgets(d, sizeof(d), in_rnaseq) != NULL);
 	rewind(in_rnaseq);
@@ -601,7 +625,6 @@ int main(int argc, char* argv[])
 	for (i = 0; i < ngene_rnaseq; i++)rnaseq[i].gen_type = bad_gen_type;
 	int ngen_absent = 0, ngen_present = 0;
 	double padj_min = 0, padj_max = 1, log2fc_min = -1000, log2fc_max = 1000, log2fc_do_max = -1000, log2fc_up_min = 1000;
-
 	{
 		char arexp[] = "Gene ID";
 		char resh = '#';
@@ -623,7 +646,7 @@ int main(int argc, char* argv[])
 		}
 		size_t sizemot = lens * sizeof(genes[0][0]);
 		for (i = 0; i < ngene_rnaseq; i++)memset(genes[i], '\0', sizeof(sizemot));
-	}
+	}	
 	i = 0;
 	do
 	{
@@ -641,33 +664,28 @@ int main(int argc, char* argv[])
 			char buf[100];
 			memset(buf, '\0', sizeof(buf));
 			double log2fc = UnderStolDouble(d, col_log2fold, buf, sizeof(buf), tab);
-			if (log2fc != -10000)rnaseq[i].log2fc = log2fc;
 			memset(buf, '\0', sizeof(buf));
 			double padj = UnderStolDouble(d, col_padj, buf, sizeof(buf), tab);
-			if (padj != -10000)rnaseq[i].padj = padj;
-			if (log2fc == -10000 || padj == -10000)
+			if (log2fc != -10000 && padj != -10000)
 			{
-				ngen_absent++;
-				rnaseq[i].padj = rnaseq[i].log2fc = bad_gen_type;
-				rnaseq[i].gen_type = -1;
-			}
-			else
-			{
-				ngen_present++;
+				rnaseq[i].log2fc = log2fc;
+				rnaseq[i].padj = padj;						
 				if (padj < padj_thr)
 				{
 					if (log2fc > 0)
 					{
 						if (log2fc < log2fc_up_min)log2fc_up_min = log2fc;
-						rnaseq[i].gen_type = 2;
+						rnaseq[i].gen_type = 3;//up-DEGs
+				//		ndegup++;
 					}
 					else
 					{
 						if (log2fc > log2fc_do_max)log2fc_do_max = log2fc;
-						rnaseq[i].gen_type = 3;
+						rnaseq[i].gen_type = 2;//down-DEGs
+					//	ndegdo++;
 					}
 				}
-				else rnaseq[i].gen_type = 0;
+				else rnaseq[i].gen_type = 0;////non-DEGs
 			}
 			i++;
 			continue;
@@ -683,8 +701,10 @@ int main(int argc, char* argv[])
 		{
 			if (log2fc_do_max <= rnaseq[i].log2fc && rnaseq[i].log2fc <= log2fc_up_min)
 			{
-				rnaseq[i].gen_type = 1;
+				rnaseq[i].gen_type = 1;//non-DEGs with padj & fold
+				//nnedeg_good++;
 			}
+			//else nnedeg_bad++;
 		}
 	}	
 	int n_genes_tot = 0;
@@ -752,13 +772,13 @@ int main(int argc, char* argv[])
 		gene[i].gen_type = bad_gen_type;
 		gene[i].log2fc = gene[i].padj = -10000;
 		gene[i].num = -1;
-		gene[i].type = gene[i].sim = 0;
-		gene[i].moc = 0.5;
-		for (j = 0; j < 10; j++)gene[i].dic[j] = 0.1;
-		gene[i].rm2 = gene[i].rm_do = gene[i].rm_up = 1;
+		gene[i].type = gene[i].simu = gene[i].simd = 0;
+	//	gene[i].moc = 0.5;
+	//	for (j = 0; j < TEN; j++)gene[i].dic[j] = 0.1;
+		for (j = 0; j < SPACESIZE; j++)gene[i].vec[j] = 0;
+		gene[i].hei = 0;
 	}
 	int ndegup = 0, ndegdo = 0, nnedeg_good = 0, nnedeg_bad = 0, other_bad = 0;
-	int twin[6] = { 0,1,2,4,5,7 };
 	int numg = 0;
 	j = 0;
 	while (fgets(d, sizeof(d), in_genelist) != NULL)
@@ -794,7 +814,7 @@ int main(int argc, char* argv[])
 			if (inx >= 0 && rnaseq[inx].gen_type >= 0)
 			{
 				gene[j].gen_type = rnaseq[inx].gen_type;
-				if (gene[j].gen_type >= 0)
+				if (gene[j].gen_type >= 1)
 				{
 					gene[j].log2fc = rnaseq[inx].log2fc;
 					gene[j].padj = rnaseq[inx].padj;
@@ -803,8 +823,8 @@ int main(int argc, char* argv[])
 				{
 				case 0: { nnedeg_bad++; break; }
 				case 1: { nnedeg_good++; break; }
-				case 2: { ndegup++; break; }
-				case 3: { ndegdo++; break; }
+				case 2: { ndegdo++; break; }
+				case 3: { ndegup++; break; }				
 				default: {
 					other_bad++;
 				}
@@ -815,43 +835,54 @@ int main(int argc, char* argv[])
 				other_bad++;
 			}
 			char buf[30];
-			int mo[2], di[10];
-			memset(buf, '\0', sizeof(buf));
+			int mo[2], di[TEN];			
 			for (k = 0; k < 2; k++)
 			{
+				memset(buf, '\0', sizeof(buf));
 				mo[k] = UnderStolInt(dmi, k, buf, sizeof(buf), tab);
-			}
-			memset(buf, '\0', sizeof(buf));
-			for (k = 0; k < 10; k++)
+			}			
+			for (k = 0; k < TEN; k++)
 			{
+				memset(buf, '\0', sizeof(buf));
 				di[k] = UnderStolInt(ddi, k, buf, sizeof(buf), tab);
 			}
 			int len_prom = mo[0] + mo[1];
-			gene[j].moc = (double)mo[1] / len_prom;
+			gene[j].vec[space_size1] = (double)mo[1] / len_prom;// g/c
 			double mocf[2];
 			for (k = 0; k < 2; k++)mocf[k] = (double)mo[k] / len_prom;
-			double dexp[10];// di  0aa/tt 1ac/gt 2ag/ct 3at 4ca/tg 5cc/gg 6cg 7ga/tc 8gc 9ta .., popolam 012 457
-			dexp[0] = dexp[3] = dexp[9] = mocf[0] * mocf[0];
-			dexp[5] = dexp[6] = dexp[8] = mocf[1] * mocf[1];
-			dexp[1] = dexp[2] = dexp[4] = dexp[7] = mocf[0] * mocf[1];
+			double dexp[3];// di  0aa/tt 1ac/gt 2ag/ct 3at 4ca/tg 5cc/gg 6cg 7ga/tc 8gc 9ta .., popolam 012 457
+			dexp[0] = mocf[0] * mocf[0] / 4;
+			dexp[1] = mocf[0] * mocf[1] / 4;
+			dexp[2] = mocf[1] * mocf[1] / 4;
 			int len_prom1 = len_prom - 1;
 			if (ndity == 10)
 			{
-				for (k = 0; k < 10; k++)gene[j].dic[k] = (double)di[k] / len_prom1 / dexp[k];
-				for (k = 0; k < 6; k++)gene[j].dic[twin[k]] /= 2;
+				if (ndity == 10)
+				{
+					gene[j].vec[0] = (double)di[0] / len_prom1 / dexp[0] / 2; //0aa/tt
+					gene[j].vec[1] = (double)di[1] / len_prom1 / dexp[1] / 2;//1ac/gt
+					gene[j].vec[2] = (double)di[2] / len_prom1 / dexp[1] / 2;//ag/ct
+					gene[j].vec[3] = (double)di[3] / len_prom1 / dexp[0];    //at
+					gene[j].vec[4] = (double)di[4] / len_prom1 / dexp[1] / 2;//ca/gt
+					gene[j].vec[5] = (double)di[5] / len_prom1 / dexp[2] / 2;//cc/gg
+					gene[j].vec[6] = (double)di[6] / len_prom1 / dexp[2];    //cg
+					gene[j].vec[7] = (double)di[7] / len_prom1 / dexp[1] / 2;//ga/tc
+					gene[j].vec[8] = (double)di[8] / len_prom1 / dexp[2];    //gc
+					gene[j].vec[9] = (double)di[9] / len_prom1 / dexp[0];    //ta				
+				}
 			}
 			else
 			{
 				if (ndity == 1)
 				{
-					gene[j].dic[0] = (double)di[6] / len_prom1 / dexp[6];
+					gene[j].vec[0] = (double)di[6] / len_prom1 / dexp[2];//cg
 				}
 				else
 				{                   
-					gene[j].dic[0] = (double)di[3] / len_prom1 / dexp[3];
-					gene[j].dic[1] = (double)di[6] / len_prom1 / dexp[6];
-					gene[j].dic[2] = (double)di[8] / len_prom1 / dexp[8];
-					gene[j].dic[3] = (double)di[9] / len_prom1 / dexp[9];					
+					gene[j].vec[0] = (double)di[3] / len_prom1 / dexp[0];//at
+					gene[j].vec[1] = (double)di[6] / len_prom1 / dexp[2];//cg
+					gene[j].vec[2] = (double)di[8] / len_prom1 / dexp[2];//gc
+					gene[j].vec[3] = (double)di[9] / len_prom1 / dexp[0];//ta				
 				}
 			}
 		}
@@ -859,15 +890,69 @@ int main(int argc, char* argv[])
 		j++;
 	}
 	fclose(in_genelist);
-	//	printf("Up %d\tDown %d\tGood non-DEG %d\tBad non-DEGs %d Other %d\tTotal %d\n", ndegup, ndegdo, nnedeg_good, nnedeg_bad, other_bad, ndegup + ndegdo + nnedeg_good + nnedeg_bad + other_bad);
-	int size_nedeg_min = (int)(nnedeg_good * size_nedeg_fraction);
+	int size_deg_min[2];	
+	if (size_deg_seg[0] < 0)
+	{
+		size_deg_seg[0] = ndegup / nseq_deg;
+		size_deg_seg[1] = ndegdo / nseq_deg;
+		size_deg_min[0] = ndegup;
+		size_deg_min[1] = ndegdo;
+	}
+	else
+	{
+		for (i = 0; i < 2; i++)size_deg_min[i] = size_deg_seg[i] * nseq_deg;
+	}
+	int nseq_thr_up = (int)(fraction_positive_dist * (ndegup - 1));// move up to 99% percentile
+	int nseq_thr_do = (int)(fraction_positive_dist * (ndegdo - 1));// move up to 99% percentile
+	//	printf("Up %d\tDown %d\tGood non-DEG %d\tBad non-DEGs %d Other %d\tTotal %d\n", ndegup, ndegdo, nnedeg_good, nnedeg_bad, other_bad, ndegup + ndegdo + nnedeg_good + nnedeg_bad + other_bad);	
+	qsort(gene, n_genes_tot, sizeof(gene[0]), compare_genetype);// up,down,non-DEG with padj & log2fold
 	int ndeg = ndegup + ndegdo;
 	int nseq_deg_nedeg = ndeg + nnedeg_good;
 	// gene_type -1 0 1 2 3  = ngen_absent nnedeg_bad nnedeg_good ndegup ndegdo 	
+	//starting points
 	int nnedeg_good0 = ndeg;
-	int ndegup0 = ndegdo;
-	int ndegdo0 = 0;
-	qsort(gene, n_genes_tot, sizeof(gene[0]), compare_genetype);
+	int nnedeg_bad0 = nseq_deg_nedeg;
+	int ndegup0 = 0;
+	int ndegdo0 = ndegup;
+	int ndeg0 = 0;
+	/*printf("Up\n");
+	for (i = 0; i < 10; i++)
+	{
+		int x = i + ndegup0;
+		printf("%d GType % d\tGinx % d\tpadj % g\tLog2FC % f\n", x + 1, gene[x].gen_type, gene[x].num, gene[x].padj, gene[x].log2fc);
+	}	
+	printf("...\n");
+	for (i = -10; i < 0; i++)
+	{
+		int x = i + ndegdo0;
+		printf("%d GType % d\tGinx % d\tpadj % g\tLog2FC % f\n", x + 1, gene[x].gen_type, gene[x].num, gene[x].padj, gene[x].log2fc);
+	}
+	printf("Down\n");
+	for (i = 0; i < 10; i++)
+	{
+		int x = i + ndegdo0;
+		printf("%d GType % d\tGinx % d\tpadj % g\tLog2FC % f\n", x+1, gene[x].gen_type, gene[x].num, gene[x].padj, gene[x].log2fc);
+	}
+	printf("...\n");
+	for (i = -10; i < 0; i++)
+	{
+		int x = i + nnedeg_good0;
+		printf("%d GType % d\tGinx % d\tpadj % g\tLog2FC % f\n", x + 1, gene[x].gen_type, gene[x].num, gene[x].padj, gene[x].log2fc);
+	}
+	printf("non-DEGs\n");
+	for (i = 0; i < 10; i++)
+	{
+		int x = i + nnedeg_good0;
+		printf("%d GType % d\tGinx % d\tpadj % g\tLog2FC % f\n", x + 1, gene[x].gen_type, gene[x].num, gene[x].padj, gene[x].log2fc);
+	}
+	printf("...\n");
+	for (i = -10; i < 0; i++)
+	{
+		int x = i + nnedeg_bad0;
+		printf("%d GType % d\tGinx % d\tpadj % g\tLog2FC % f\n", x + 1, gene[x].gen_type, gene[x].num, gene[x].padj, gene[x].log2fc);
+	}
+	*/
+	//0 neDEGs absent or without either padj or log2fc, 1 neDEGs with padj or log2fc, 2 up-DEGs, 3down-DEGs
 	/*	printf("All\n");
 		for (i = 0; i < 10; i++)
 		{
@@ -885,19 +970,19 @@ int main(int argc, char* argv[])
 		qsort(&gene[ndegup0], ndegup, sizeof(gene[0]), compare_fc_bottom);
 		qsort(&gene[ndegdo0], ndegdo, sizeof(gene[0]), compare_fc_bottom);
 	}	
-	/*printf("Down\n");
-	for (i = 0; i < 10; i++)
+	/*printf("Up\n");
+	for (i = 0; i < 20; i++)
+	{
+		int x = i + ndegup0;
+		printf("GType %d\tGinx %d\tpadj %g\tLog2FC %f\n", gene[x].gen_type, gene[x].num, gene[x].padj, gene[x].log2fc);
+	}
+	printf("Down\n");
+	for (i = 0; i < 20; i++)
 	{
 		int x = i + ndegdo0;
 		printf("GType %d\tGinx %d\tpadj %g\tLog2FC %f\n", gene[x].gen_type, gene[x].num, gene[x].padj, gene[x].log2fc);
 	}
-	
-	printf("Up\n");	
-	for (i = -1; i <= ndegup; i++)
-	{
-		int x = i + ndegup0;
-		printf("GType %d\tGinx %d\tpadj %g\tLog2FC %f\n", gene[x].gen_type, gene[x].num, gene[x].padj, gene[x].log2fc);
-	}*/
+	*/
 	double* thr_log2fc_up1, * thr_log2fc_do1;
 	thr_log2fc_up1 = new double[nseq_deg];
 	if (thr_log2fc_up1 == NULL) { printf("Out of memory..."); return -1; };
@@ -918,7 +1003,7 @@ int main(int argc, char* argv[])
 			if (print_up == 1)
 			{
 				take_up++;
-				int rest = take_up % size_deg_seg;
+				int rest = take_up % size_deg_seg[0];
 				gene[i].type = 1 + count_up;
 				if (rest == 0)
 				{
@@ -927,7 +1012,7 @@ int main(int argc, char* argv[])
 					if (border == 1)count_up++;
 				}
 				iup_last = i;
-				if (take_up == size_deg_min)print_up = 0;
+				if (take_up == size_deg_min[0])print_up = 0;
 			}
 		}
 		if (print_up == 0)break;
@@ -939,7 +1024,7 @@ int main(int argc, char* argv[])
 			if (print_do == 1)
 			{
 				take_do++;
-				int rest = take_do % size_deg_seg;
+				int rest = take_do % size_deg_seg[1];
 				gene[i].type = 1 + count_do;
 				ido_last = i;
 				if (rest == 0)
@@ -948,7 +1033,7 @@ int main(int argc, char* argv[])
 					if (count_do <= nseq_deg1)thr_log2fc_do1[count_do] = gene[i].log2fc;
 					if (border == 1)count_do++;
 				}
-				if (take_do == size_deg_min)print_do = 0;
+				if (take_do == size_deg_min[1])print_do = 0;
 			}
 		}
 		if (print_do == 0)break;
@@ -963,147 +1048,116 @@ int main(int argc, char* argv[])
 		thr_log2fc_do = gene[ido_last].log2fc;
 	}
 	take_no = nnedeg_good;
-	/*
-	double thr_log2fc_nemin = 0, thr_log2fc_nemax = 0;
-	for (i = ndeg_nndeg - 1; i >= 0; i--)
-	{
-		double log2fc = rnaseq[i].log2fc;
-		if (log2fc >= thr_log2fc_do && log2fc <= thr_log2fc_up)
-		{
-			if (log2fc > thr_log2fc_nemax)thr_log2fc_nemax = log2fc;
-			if (log2fc < thr_log2fc_nemin)thr_log2fc_nemin = log2fc;
-			take_no++;
-			gene[rnaseq[i].num].deg_type = rnaseq[i].type = 0;
-			if (take_no == size_nedeg_min)break;
-		}
-	}
-	*/
-	double** vec_up, ** vec_do, vec_no[SPACESIZE], vec_dif[SPACESIZE];
-	vec_up = new double* [ndegup];
-	if (vec_up == NULL) return -1;
-	for (i = 0; i < ndegup; i++)
-	{
-		vec_up[i] = new double[space_size];
-		if (vec_up[i] == NULL) return -1;
-	}
-	vec_do = new double* [ndegdo];
-	if (vec_do == NULL) return -1;
-	for (i = 0; i < ndegdo; i++)
-	{
-		vec_do[i] = new double[space_size];
-		if (vec_do[i] == NULL) return -1;
-	}
-	int mah_up = 0, mah_do = 0;
-	for (i = 0; i < ndeg + nnedeg_good; i++)
-	{
-		int ii = gene[i].gen_type;
-		if (ii <= 1)continue;
-		else
-		{
-			if (ii == 2 && mah_up < ndegup)
-			{
-				for (k = 0; k < space_size1; k++)vec_up[mah_up][k] = gene[i].dic[k];
-				vec_up[mah_up][space_size1] = gene[i].moc;
-				mah_up++;
-			}
-			if (ii == 3 && mah_do < ndegdo)
-			{
-				for (k = 0; k < space_size1; k++)vec_do[mah_do][k] = gene[i].dic[k];
-				vec_do[mah_do][space_size1] = gene[i].moc;
-				mah_do++;
-			}
-		}
-	}
-	if ((outlog = fopen(file_log, "wt")) == NULL)
-	{
-		fprintf(outlog, "Input file %s can't be opened!\n", file_log);
-		exit(1);
-	}
+	
 	double av_up[SPACESIZE], av_do[SPACESIZE];
 	double uw_up[SPACESIZE][SPACESIZE], uw_do[SPACESIZE][SPACESIZE];
 	for (k = 0; k < space_size; k++)av_up[k] = av_do[k] = 0;	
 	for (k = 0; k < space_size; k++)
 	{
-		for (i = 0; i < space_size; i++)uw_up[k][i]  = uw_do[k][i] = 0;
+		for (i = 0; i < space_size; i++)uw[k][i] = 0;
 	}
 	//up
-	for (j = 0; j < mah_up; j++)
+	for (j = ndegup0; j < ndegup0 + ndegup; j++)
 	{
 		for (k = 0; k < space_size; k++)
 		{
-			for (i = 0; i < space_size; i++)uw_up[k][i] += vec_up[j][k] * vec_up[j][i];
+			for (i = 0; i < space_size; i++)uw[k][i] += gene[j].vec[k] * gene[j].vec[i];
 		}
-		for (k = 0; k < space_size; k++)av_up[k] += vec_up[j][k];
+		for (k = 0; k < space_size; k++)av_up[k] += gene[j].vec[k];
 	}
-	for (k = 0; k < space_size; k++)av_up[k] /= mah_up;
+	for (k = 0; k < space_size; k++)av_up[k] /= ndegup;
 	for (k = 0; k < space_size; k++)
 	{
 		for (i = 0; i < space_size; i++)
 		{
-			uw_up[k][i] -= space_size * av_up[k] * av_up[i];
+			uw[k][i] -= space_size * av_up[k] * av_up[i];
 		}
 	}
 	for (k = 0; k < space_size; k++)
 	{
 		for (i = 0; i < space_size; i++)
 		{
-			uw_up[k][i] /= space_size1;
+			uw[k][i] /= space_size1;
 		}
 	}
+	/*printf("CoMUp\n");
 	for (k = 0; k < space_size; k++)
 	{
-		for (i = 0; i < space_size; i++)uw[k][i] = uw_up[k][i];
+		for (i = 0; i < space_size; i++)printf("%f\t",uw[k][i]);
+		printf("\n");
 	}
-	if (BackMat(space_size, outlog) == -1)
+	*/if (BackMat(space_size) == -1)
 	{
 		printf("BackMat Error\t%s\t%d\t%d\n", filei_rnaseq, col_log2fold, col_padj);
 		back_err++;
 		return -1;
 	}
+	/*printf("CoMUp-1\n");
+	for (k = 0; k < space_size; k++)
+	{
+		for (i = 0; i < space_size; i++)printf("%f\t", uw[k][i]);
+		printf("\n");
+	}
+	*/
 	for (k = 0; k < space_size; k++)
 	{
 		for (i = 0; i < space_size; i++)uw_up[k][i] = uw[k][i];
 	}
 	//do
-	for (j = 0; j < mah_do; j++)
+	for (k = 0; k < space_size; k++)
+	{
+		for (i = 0; i < space_size; i++)
+		{
+			uw[k][i] = 0;
+		}
+	}
+	for (j = ndegdo0; j < ndegdo0 + ndegdo; j++)
 	{
 		for (k = 0; k < space_size; k++)
 		{
-			for (i = 0; i < space_size; i++)uw_do[k][i] += vec_do[j][k] * vec_do[j][i];
+			for (i = 0; i < space_size; i++)uw[k][i] += gene[j].vec[k] * gene[j].vec[i];
 		}
-		for (k = 0; k < space_size; k++)av_do[k] += vec_do[j][k];
+		for (k = 0; k < space_size; k++)av_do[k] += gene[j].vec[k];
 	}
-	for (k = 0; k < space_size; k++)av_do[k] /= mah_do;
+	for (k = 0; k < space_size; k++)av_do[k] /= ndegdo;
 	for (k = 0; k < space_size; k++)
 	{
 		for (i = 0; i < space_size; i++)
 		{
-			uw_do[k][i] -= space_size * av_do[k] * av_do[i];
+			uw[k][i] -= space_size * av_do[k] * av_do[i];
 		}
 	}
 	for (k = 0; k < space_size; k++)
 	{
 		for (i = 0; i < space_size; i++)
 		{
-			uw_do[k][i] /= space_size1;
+			uw[k][i] /= space_size1;
 		}
 	}
-	//up
+	/*printf("CoMdo\n");
 	for (k = 0; k < space_size; k++)
 	{
-		for (i = 0; i < space_size; i++)uw[k][i] = uw_do[k][i];
-	}
-	if (BackMat(space_size, outlog) == -1)
+		for (i = 0; i < space_size; i++)printf("%f\t", uw[k][i]);
+		printf("\n");
+	}*/
+	if (BackMat(space_size) == -1)
 	{
-		printf("BackMat Error\n");
+		printf("BackMat Error\t%s\t%d\t%d\n", filei_rnaseq, col_log2fold, col_padj);
 		back_err++;
 		return -1;
 	}
+	/*printf("CoMdo-1\n");
+	for (k = 0; k < space_size; k++)
+	{
+		for (i = 0; i < space_size; i++)printf("%f\t", uw[k][i]);
+		printf("\n");
+	}
+	*/
 	for (k = 0; k < space_size; k++)
 	{
 		for (i = 0; i < space_size; i++)uw_do[k][i] = uw[k][i];
 	}
-
+	
 	//printf("nonDEGs\n");
 	double thr_log2fc_nemin = 0, thr_log2fc_nemax = 0;
 	for (i = nnedeg_good0; i < nnedeg_good0 + nnedeg_good; i++)
@@ -1115,92 +1169,185 @@ int main(int argc, char* argv[])
 			if (log2fc < thr_log2fc_nemin)thr_log2fc_nemin = log2fc;
 		}
 	}
-	double avr_up = 0, std_up = 0, avr_do = 0, std_do = 0, thr_md_up, thr_md_do;
-	//for (i = nnedeg_good0; i < nnedeg_good0 + nnedeg_good; i++)
-	for (i = 0; i < n_genes_tot; i++)
+	double* rmp_up;
+	rmp_up = new double[ndegup];
+	if (rmp_up == NULL) { printf("Not  enough memory!"); return -1; }
+	for (i = ndegup0; i < ndegup0 + ndegup; i++)
 	{
-		gene[i].rm_up = 0;
-		for (k = 0; k < space_size1; k++)vec_no[k] = gene[i].dic[k];
-		vec_no[space_size1] = gene[i].moc;
-		for (k = 0; k < space_size; k++)vec_dif[k] = vec_no[k] - av_up[k];		
+		double vec_dif[SPACESIZE];
+		int i0 = i - ndegup0;
+		rmp_up[i0] = 0;
+		for (k = 0; k < space_size; k++)vec_dif[k] = gene[i].vec[k] - av_up[k];
 		for (k = 0; k < space_size; k++)
 		{
 			double buf = 0;
 			for (j = 0; j < space_size; j++)buf += uw_up[k][j] * vec_dif[j];
-			gene[i].rm_up += buf * vec_dif[k];
+			rmp_up[i0] += buf * vec_dif[k];
 		}
-		gene[i].rm_up = sqrt(gene[i].rm_up);
-		gene[i].rm_do = 0;
-		for (k = 0; k < space_size; k++)vec_dif[k] = vec_no[k] - av_do[k];
+		rmp_up[i0] = sqrt(rmp_up[i]);
+	}
+	qsort(rmp_up, ndegup, sizeof(double), compare_qq);
+	double thr_md_up = rmp_up[nseq_thr_up];
+	double* rmp_do;
+	rmp_do = new double[ndegdo];
+	if (rmp_do == NULL) { printf("Not  enough memory!"); return -1; }
+	for (i = ndegdo0; i < ndegdo0 + ndegdo; i++)
+	{
+		double vec_dif[SPACESIZE];
+		int i0 = i - ndegdo0;
+		rmp_do[i0] = 0;
+		for (k = 0; k < space_size; k++)vec_dif[k] = gene[i].vec[k] - av_do[k];
 		for (k = 0; k < space_size; k++)
 		{
 			double buf = 0;
 			for (j = 0; j < space_size; j++)buf += uw_do[k][j] * vec_dif[j];
-			gene[i].rm_do += buf * vec_dif[k];
-		}
-		gene[i].rm_do  = sqrt(gene[i].rm_do);
-		gene[i].rm2 = gene[i].rm_up + gene[i].rm_do;
-	//	printf("%d\t%d\t%d\t%d\t%f\t%f\t%f\t%g\t%f\n", i + 1, gene[i].gen_type,gene[i].num, gene[i].type, gene[i].rm_up, gene[i].rm_do, gene[i].rm2, gene[i].padj, gene[i].log2fc);
+			rmp_do[i0] += buf * vec_dif[k];
+		}		
+		rmp_do[i0] = sqrt(rmp_do[i0]);		
+		//printf("%d\t%f\n", i0, rmp_do[i0]);
 	}
-	for (i = ndegup0; i < ndegup0 + ndegup; i++)
-	{
-		avr_up += gene[i].rm_up;
-		std_up += gene[i].rm_up * gene[i].rm_up;
-	}
-	avr_up /= ndegup;
-	std_up = (std_up - ndegup * avr_up * avr_up) / (ndegup - 1);
-	std_up = sqrt(std_up);
-	for (i = ndegdo0; i < ndegdo0 + ndegdo; i++)	
-	{
-		avr_do += gene[i].rm_do;
-		std_do += gene[i].rm_do * gene[i].rm_do;
-	}
-	avr_do /= ndegdo;
-	std_do = (std_do - ndegdo * avr_do * avr_do) / (ndegdo - 1);	
-	std_do = sqrt(std_do);
-	thr_md_up = avr_up + z_sco_thr * std_up;
-	thr_md_do = avr_do + z_sco_thr * std_do;
-	qsort(&gene[nnedeg_good0], nnedeg_good, sizeof(gene[0]), compare_mah);
-	/*printf("downDEGs\n");
-	for (i = 0; i < ndegdo; i++)
-	{
-		printf("%d\t%d\t%d\t%d\t%f\t%f\t%f\t%g\t%f\n", i + 1, gene[i].gen_type, gene[i].num, gene[i].type, gene[i].rm_up, gene[i].rm_do, gene[i].rm2, gene[i].padj, gene[i].log2fc);
-	}
-	printf("upDEGs\n");
-	for (i = ndegup0; i < ndeg; i++)
-	{
-		printf("%d\t%d\t%d\t%d\t%f\t%f\t%f\t%g\t%f\n", i + 1, gene[i].gen_type, gene[i].num, gene[i].type, gene[i].rm_up, gene[i].rm_do, gene[i].rm2, gene[i].padj, gene[i].log2fc);
-	}
-	printf("non-DEGs\n");*/
-	/*for (i = nnedeg_good0; i < nnedeg_good0 + nnedeg_good; i++)
-	{
-		printf("%d\t%d\t%d\t%d\t%f\t%f\t%f\t%g\t%f\n", i + 1, gene[i].gen_type, gene[i].num, gene[i].type, gene[i].rm_up, gene[i].rm_do, gene[i].rm2, gene[i].padj, gene[i].log2fc);
-	}*/
-	/*printf("NonDEGs\n");
+	qsort(rmp_do, ndegdo, sizeof(double), compare_qq);
+//	int sco_thr_up_prev = 0, dsco_thr_up_prev = 1;
+//	int sco_thr_do_prev = 0, dsco_thr_do_prev = 1;	
+	double thr_md_do = rmp_do[nseq_thr_do];
+	qsort(&gene[ndegup0], ndegup, sizeof(gene[0]), compare_padj);
+	qsort(&gene[ndegdo0], ndegdo, sizeof(gene[0]), compare_padj);	
+	/*printf("Up\n");
 	for (i = 0; i < 20; i++)
 	{
-		int x = i + nnedeg_good0;
-		printf("GType %d\tGinx %d\tpadj %g\tLog2FC %f\tR %f\n", gene[x].gen_type, gene[x].num, gene[x].padj, gene[x].log2fc, gene[x].rm2);
-	}*/
-
-	int nseq_nondeg_mdc = 0;//count of nonDEG with adopted mono- &di- content
+		int x = i + ndegup0;
+		printf("GType %d\tGinx %d\tpadj %g\tLog2FC %f\n", gene[x].gen_type, gene[x].num, gene[x].padj, gene[x].log2fc);
+	}
+	printf("Down\n");
+	for (i = 0; i < 20; i++)
 	{
-		int nb_max = Max(ndegup, ndegdo);
-		nb_max = (int)(rat_nf_nb_max * nb_max);		
-		for (i = nnedeg_good0; i < nnedeg_good0 + nnedeg_good; i++)
-		{
-			//int ii = gene[i].gen_type;
-			//if (ii == 1)//non-DEG without mono- & di- content
-			{
-				if (gene[i].rm_up < thr_md_up && gene[i].rm_do < thr_md_do)
+		int x = i + ndegdo0;
+		printf("GType %d\tGinx %d\tpadj %g\tLog2FC %f\n", gene[x].gen_type, gene[x].num, gene[x].padj, gene[x].log2fc);
+	}*/
+	//up
+	int cycle_up = 0, found_per_cycle_up = 0, found_total_up = 0, not_found_per_cycle_up = 0, not_found_total_up = 0;	
+	//printf("Total %d up-DEGs\n", ndegup);
+	do
+	{
+		found_per_cycle_up = not_found_per_cycle_up = 0;
+		for (j = nnedeg_good0; j < nnedeg_good0 + nnedeg_good; j++)gene[j].simi = 0;
+		for (i = ndegup0; i < ndegup; i++)
+		{		
+			if (gene[i].type == 0)continue;
+			double rmj_min = thr_md_up; // up
+			int ibest_cou = 0, ibest = -1;
+			for (j = nnedeg_good0; j < nnedeg_good0 + nnedeg_good; j++)
+			{				
+				if (gene[j].simu == 1 || gene[j].simi == 1)continue;
+				double rm_j = 0;
 				{
-					gene[i].sim = 1;
-					nseq_nondeg_mdc++;
-					if (nseq_nondeg_mdc >= nb_max)break;
+					double vec_dif[SPACESIZE];					
+					for (m = 0; m < space_size; m++)vec_dif[m] = gene[j].vec[m] - gene[i].vec[m];
+					for (m = 0; m < space_size; m++)
+					{
+						double buf = 0;
+						for (k = 0; k < space_size; k++)buf += uw_up[m][k] * vec_dif[k];						
+						rm_j += buf * vec_dif[m];
+					}
+					rm_j = sqrt(rm_j);
 				}
-				//printf("%d\t%d\t%d\t%f\t%f\t%f\t%g\t%f\n", i + 1, gene[i].num, gene[i].type, gene[i].rm_up, gene[i].rm_do, gene[i].rm2, gene[i].padj, gene[i].log2fc);			
+				if (rm_j < rmj_min)
+				{															
+					rmj_min = rm_j;
+					ibest = j;
+					ibest_cou++;					
+				}
+			}
+			if (ibest_cou > 0)
+			{
+				gene[ibest].simi = 1;
+				found_per_cycle_up++;
+			}
+			else not_found_per_cycle_up++;
+		}
+		int found_total_up_1  = found_total_up + found_per_cycle_up;		
+		double not_found_fraction = (double)not_found_per_cycle_up / (found_per_cycle_up + not_found_per_cycle_up);
+		int rest_nedeg_up = nnedeg_good - found_total_up_1;
+		cycle_up++;
+		//printf("Up Cycle %d Found(Not found) per cycle %d(%d) total %d, Rest non-DEGs %d\n", cycle_up, found_per_cycle_up, not_found_per_cycle_up, found_total_up_1, rest_nedeg_up);		
+		if (not_found_fraction > max_not_found_fraction)break;		
+		found_total_up += found_per_cycle_up;
+		not_found_total_up += not_found_per_cycle_up;
+		for (j = nnedeg_good0; j < nnedeg_good0 + nnedeg_good; j++)
+		{
+			if (gene[j].simi == 1)
+			{
+				gene[j].simu = 1;
+				gene[j].hei++;
 			}
 		}
+		if (cycle_up == max_for_back_ratio)break;
+		if (rest_nedeg_up < size_deg_min[0])break;
+	} while (found_per_cycle_up > 0);
+	//down
+	int cycle_do = 0, found_per_cycle_do = 0, found_total_do = 0, not_found_per_cycle_do = 0, not_found_total_do = 0;
+	//printf("Total %d down-DEGs\n", ndegdo);
+	do
+	{
+		found_per_cycle_do = not_found_per_cycle_do = 0;
+		for (j = nnedeg_good0; j < nnedeg_good0 + nnedeg_good; j++)gene[j].simi = 0;
+		for (i = ndegdo0; i < ndegdo0 + ndegdo; i++)
+		{
+			if (gene[i].type == 0)continue;
+			double rmj_min = thr_md_do; // do
+			int ibest_cou = 0, ibest = -1;
+			for (j = nnedeg_good0; j < nnedeg_good0 + nnedeg_good; j++)
+			{
+				if (gene[j].simd == 1 || gene[j].simi == 1)continue;
+				double rm_j = 0;
+				{
+					double vec_dif[SPACESIZE];
+					for (m = 0; m < space_size; m++)vec_dif[m] = gene[j].vec[m] - gene[i].vec[m];
+					for (m = 0; m < space_size; m++)
+					{
+						double buf = 0;
+						for (k = 0; k < space_size; k++)buf += uw_do[m][k] * vec_dif[k];
+						rm_j += buf * vec_dif[m];
+					}
+					rm_j = sqrt(rm_j);
+				}
+				if (rm_j < rmj_min)
+				{
+					rmj_min = rm_j;
+					ibest = j;
+					ibest_cou++;
+				}
+			}
+			if (ibest_cou > 0)
+			{
+				gene[ibest].simi = 1;
+				found_per_cycle_do++;
+			}
+			else not_found_per_cycle_do++;
+		}				
+		int found_total_do_1 = found_total_do + found_per_cycle_do;
+		double not_found_fraction = (double)not_found_per_cycle_do / (found_per_cycle_do + not_found_per_cycle_do);
+		int rest_nedeg_do = nnedeg_good - found_total_do_1;
+		cycle_do++;
+		//printf("Down Cycle %d Found(Not found) per cycle %d(%d) total %d, Rest non-DEGs %d\n", cycle_do, found_per_cycle_do, not_found_per_cycle_do, found_total_do_1, rest_nedeg_do);					
+		if (not_found_fraction > max_not_found_fraction)break;				
+		found_total_do += found_per_cycle_do;
+		not_found_total_do += not_found_per_cycle_do;
+		for (j = nnedeg_good0; j < nnedeg_good0 + nnedeg_good; j++)
+		{
+			if (gene[j].simi == 1)
+			{
+				gene[j].simd = 1;
+				gene[j].hei++;
+			}
+		}
+		if (cycle_do == max_for_back_ratio)break;
+		if (rest_nedeg_do < size_deg_min[1])break;
+	} while (found_per_cycle_do > 0);	
+	int nndeg_found = 0;
+	for (i = nnedeg_good0; i < nnedeg_good0 + nnedeg_good0; i++)
+	{
+		if (gene[i].simu == 1 || gene[i].simd == 1)nndeg_found++;
 	}
 	qsort(gene, n_genes_tot, sizeof(gene[0]), compare_numg);
 	if (take_up > 0)
@@ -1219,7 +1366,7 @@ int main(int argc, char* argv[])
 			
 	if (random == 1)
 	{
-		int nseq_mix = ndegup + ndegdo + nseq_nondeg_mdc;
+		int nseq_mix = ndegup + ndegdo + nndeg_found;
 		int* indices;
 		indices = new int[nseq_mix];
 		if (indices == NULL) { puts("Out of memory..."); exit(1); }
@@ -1231,7 +1378,7 @@ int main(int argc, char* argv[])
 		k = 0;
 		for (i = 0; i < n_genes_tot; i++)
 		{
-			if (gene[i].gen_type >= 2 || (gene[i].gen_type == 1 && gene[i].sim == 1))indices[k++] = i;
+			if (gene[i].gen_type >= 2 || (gene[i].gen_type == 1 && (gene[i].simu == 1 || gene[i].simd == 1)))indices[k++] = i;
 		}
 		int nseq_mix1 = nseq_mix - 1;
 		for (i = 0; i < nseq_mix1; i++)
@@ -1239,7 +1386,9 @@ int main(int argc, char* argv[])
 			int i1 = indices[i];																		
 			int i2 = indices[1 + i + (rand() % (nseq_mix1 - i))];													
 			Mix(&gene[i1].gen_type, &gene[i2].gen_type);
-			Mix(&gene[i1].sim, &gene[i2].sim);																		
+			Mix(&gene[i1].type, &gene[i2].type);
+			Mix(&gene[i1].simu, &gene[i2].simu);																		
+			Mix(&gene[i1].hei, &gene[i2].hei);
 		}
 		delete[] indices;
 	}
@@ -1257,45 +1406,38 @@ int main(int argc, char* argv[])
 			for (j = 0; j < nseq_deg; j++)
 			{
 				fprintf(out_up[j], "0\n");
-				fprintf(out_do[j], "0\n");
-				fprintf(out_no[j], "0\n");
+				fprintf(out_do[j], "0\n");				
 			}
+			fprintf(out_noup, "0\n");
+			fprintf(out_nodo, "0\n");
 			lost[ii]++;
 			countcas++;
 			break;
 		}
 		case 1:
 		{
-			if (gene[i].sim == 1)
+			for (j = 0; j < nseq_deg; j++)
 			{
-				for (j = 0; j < nseq_deg; j++)
-				{
-					fprintf(out_up[j], "0\n");
-					fprintf(out_do[j], "0\n");
-					fprintf(out_no[j], "1\n");
-				}
+				fprintf(out_up[j], "0\n");
+				fprintf(out_do[j], "0\n");
 			}
-			else
-			{
-				for (j = 0; j < nseq_deg; j++)
-				{
-					fprintf(out_up[j], "0\n");
-					fprintf(out_do[j], "0\n");
-					fprintf(out_no[j], "0\n");
-				}
-			}
+			if (gene[i].simu == 1)fprintf(out_noup, "1\n");
+			else fprintf(out_noup, "0\n");
+			if (gene[i].simd == 1)fprintf(out_nodo, "1\n");
+			else fprintf(out_nodo, "0\n");
 			lost[ii]++;
 			countcas++;
 			break;
 		}
 		case 2:
 		{			
+			fprintf(out_noup, "0\n");
+			fprintf(out_nodo, "0\n");
 			for (j = 0; j < nseq_deg; j++)
 			{
-				if (j == cell)fprintf(out_up[j], "1\n");
-				else fprintf(out_up[j], "0\n");
-				fprintf(out_do[j], "0\n");
-				fprintf(out_no[j], "0\n");
+				if (j == cell)fprintf(out_do[j], "1\n");
+				else fprintf(out_do[j], "0\n");
+				fprintf(out_up[j], "0\n");				
 			}
 			lost[ii]++;
 			countcas++;
@@ -1303,13 +1445,13 @@ int main(int argc, char* argv[])
 		}
 		case 3:
 		{
-			
+			fprintf(out_noup, "0\n");
+			fprintf(out_nodo, "0\n");
 			for (j = 0; j < nseq_deg; j++)
 			{
-				if (j == cell)fprintf(out_do[j], "1\n");
-				else fprintf(out_do[j], "0\n");
-				fprintf(out_up[j], "0\n");
-				fprintf(out_no[j], "0\n");
+				if (j == cell)fprintf(out_up[j], "1\n");
+				else fprintf(out_up[j], "0\n");
+				fprintf(out_do[j], "0\n");				
 			}
 			lost[ii]++;
 			countcas++;
@@ -1317,11 +1459,12 @@ int main(int argc, char* argv[])
 		}
 		default:
 		{
+			fprintf(out_noup, "0\n");
+			fprintf(out_nodo, "0\n");
 			for (j = 0; j < nseq_deg; j++)
 			{
 				fprintf(out_up[j], "0\n");
-				fprintf(out_do[j], "0\n");
-				fprintf(out_no[j], "0\n");
+				fprintf(out_do[j], "0\n");				
 			}
 			lost[4]++;
 			countcas++;
@@ -1329,11 +1472,12 @@ int main(int argc, char* argv[])
 		}
 		}				
 	}
+	fclose(out_noup);
+	fclose(out_nodo);
 	for (j = 0; j < nseq_deg; j++)
 	{
 		fclose(out_up[j]);
-		fclose(out_do[j]);
-		fclose(out_no[j]);
+		fclose(out_do[j]);		
 	}
 	for (j = 0; j < nseq_deg; j++)
 	{
@@ -1347,8 +1491,8 @@ int main(int argc, char* argv[])
 	}
 	if (rev == 0)
 	{
-		fprintf(out_sta, "%s\t%s\t%s\t%s\t%s\t", filei_rnaseq, filei_genelist, argv[7], argv[8], argv[9]);
-		fprintf(out_sta, "Top genes\t%d\t%s\t%d\t%d\t%s\t%d\t%d\t%s\t%d\t%d\t%d\t", n_genes_tot, argv[10], ndegup, take_up, argv[11], ndegdo, take_do, argv[12], nnedeg_good, nnedeg_bad, nseq_nondeg_mdc);
+		fprintf(out_sta, "%s\t%s\t%d\t%d\t%d\t%.2f\t", filei_rnaseq, filei_genelist, size_deg_seg[0], size_deg_seg[1], nseq_deg, fraction_positive_dist);
+		fprintf(out_sta, "Top genes\t%d\t%.2f\t%s\t%d\t%d\t%s\t%d\t%d\tNo\t%d\t%d\t%s\t%d\t%d\t%s\t%d\t%d\t", n_genes_tot, padj_thr, fileo_up_base, ndegup, take_up, fileo_do_base, ndegdo, take_do, nnedeg_good, nnedeg_bad, fileo_noup, cycle_up, not_found_total_up, fileo_nodo, cycle_do, not_found_total_do);
 		fprintf(out_sta, "UpFC\t%f\tDoFC\t%f\tNoFC\t%f\t%f\t", thr_log2fc_up, thr_log2fc_do, thr_log2fc_nemax, thr_log2fc_nemin);
 		fprintf(out_sta, "UPs");
 		for (j = 0; j < nseq_deg; j++)fprintf(out_sta, "\t%f", thr_log2fc_up1[j]);
@@ -1359,8 +1503,8 @@ int main(int argc, char* argv[])
 	}
 	else
 	{
-		fprintf(out_sta, "%s\t%s\t%s\t%s\t%s\t", filei_rnaseq, filei_genelist, argv[7], argv[8], argv[9]);
-		fprintf(out_sta, "Bottom genes\t%d\t%s\t%d\t%d\t%s\t%d\t%d\t%s\t%d\t%d\t%d\t", n_genes_tot, argv[10], ndegup, take_up, argv[11], ndegdo, take_do, argv[12], nnedeg_good, nnedeg_bad, nseq_nondeg_mdc);
+		fprintf(out_sta, "%s\t%s\t%d\t%d\t%d\t%.2f\t", filei_rnaseq, filei_genelist, size_deg_seg[0], size_deg_seg[1], nseq_deg, fraction_positive_dist);
+		fprintf(out_sta, "Bottom genes\t%d\t%.2f\t%s\t%d\t%d\t%s\t%d\t%d\tNo\t%d\t%d\t%s\t%d\t%d\t%s\t%d\t%d\t", n_genes_tot, padj_thr, fileo_up_base, ndegup, take_up, fileo_do_base, ndegdo, take_do, nnedeg_good, nnedeg_bad, fileo_noup, cycle_up, not_found_total_up, fileo_nodo, cycle_do, not_found_total_do);
 		fprintf(out_sta, "UpFC\t%f\tDoFC\t%f\tNoFC\t%f\t%f\t", thr_log2fc_up, thr_log2fc_do, thr_log2fc_nemax, thr_log2fc_nemin);
 		fprintf(out_sta, "UPs");
 		for (j = 0; j < nseq_deg; j++)fprintf(out_sta, "\t%f", thr_log2fc_do1[j]);
@@ -1369,28 +1513,19 @@ int main(int argc, char* argv[])
 		fprintf(out_sta, "\tNdi\t%d\tRand\t%d", ndity, random);
 		fprintf(out_sta, "\n");
 	}
-	fclose(out_sta);
-	fclose(outlog);
-	if (back_err == 0)remove(file_log);
+	fclose(out_sta);	
 	for (i = 0; i < ngene_rnaseq; i++)
 	{
 		delete[] genes[i];
 	}
 	delete[] genes;
+	//delete[] rnaseq;
+	delete[] rmp_up;
+	delete[] rmp_do;
 	delete[] out_up;
 	delete[] out_do;
 	delete[] thr_log2fc_up1;
 	delete[] thr_log2fc_do1;
-	for (i = 0; i < ndegup; i++)
-	{
-		delete[] vec_up[i];
-	}
-	delete[] vec_up;
-	for (i = 0; i < ndegdo; i++)
-	{
-		delete[] vec_do[i];
-	}
-	delete[] vec_do;
 	return 1;
 }
 
