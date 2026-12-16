@@ -1,7 +1,7 @@
 #!/bin/bash
 
 ftype=("dbd" "mot" "per" "prb")
-dire=("up" "do" "no")
+dire=("up" "do" "noup" "nodo")
 tab="tab"
 emp="_"
 lin="/"
@@ -13,7 +13,7 @@ ext=".tab"
 # $5,$6 Maximal number of motifs per group, step of Maximal number of motifs per group
 # $7 Number of genes per DEG portion, table_rnaseq_knife.exe
 # $8 Number of separate non-overlapped DEGs portions, table_rnaseq_knife.exe
-# 0.4 Fraction of non-DEGs among all potential non-DEGs, the negative set, table_rnaseq_knife.exe
+# 0.99 maximal percentiile fraction of Mahalanobis Distnace distribution for positive sequences from their average, table_rnaseq_knife.exe
 # 20 Number of top-scored TF families in output data, minimax_sort.exe
 # 10 Approach to apply a dinucleotide bias (1 only CG; 4 only CG, GC, TA and AT; 10 all ten complementary dinucleotide pairs}, table_rnaseq_knife.exe
 
@@ -22,19 +22,20 @@ mkdir $4
 cd $4
 my_dir=$PWD$lin
 
-../../src/table_rnaseq_knife.exe ../rnaseq/$1 1 $2 $3 ../../genomes/protcod_dm6_m1kb_p100_tss.bed 5 $7 $8 0.4 0.05 up_$4 do_$4 no_$4 0 1 0	../../genomes/mono_all_bestsco	../../genomes/di_all_bestsco 10
+../../src/table_rnaseq_knife.exe ../rnaseq/$1 1 $2 $3 ../../genomes/protcod_dm6_m1kb_p100_tss.bed 5 $7 $8 0.99 0.05 up_$4 do_$4 noup_$4 nodo_$4 0 1 0	../../genomes/mono_all_bestsco	../../genomes/di_all_bestsco 10
 
 if [[ $8 -eq 1 ]]; then
 
 mv -- "up_$4" "up_$4_1"
 mv -- "do_$4" "do_$4_1"
-mv -- "no_$4" "no_$4_1"
+mv -- "noup_$4" "noup_$4_1"
+mv -- "nodo_$4" "nodo_$4_1"
 
 fi
 
 for (( n=1; n <= $8; n++))
 do
-for (( k=0; k<3; k++))
+for (( k=0; k<4; k++))
 do
 ../../src/select_lines01.exe ../../genomes/protcod_dm6_m1kb_p100_tss_272tbp.tab ${dire[$k]}_$4_$n ${dire[$k]}_$4_$n.tab
 done
@@ -42,9 +43,9 @@ done
 
 for (( n=1; n <= $8; n++))
 do
-fileno=${dire[2]}${emp}$4${emp}$n${ext}
 for (( k=0; k<2; k++))
 do
+fileno=${dire[${k}+2]}${emp}$4${emp}$n${ext}
 fileye=${dire[$k]}${emp}$4${emp}$n${ext}
 for (( i=1; i<=$5; i+=$6 ))
 do
