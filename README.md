@@ -82,13 +82,14 @@ AT1G01200 and FBgn0000008.
 10. double value - threshold for adjusted p-value (p-adj), default value for up-/down-regulated DEGs and not DEGs: p-adj = 0.05.
 11. output file -list of all WG integer values (0 or 1) marking gene satisfying the default criterion on up-regulated DEGs, e.g. default: p-adj < 0.05 & FC >= FC<sub>UP</sub>. 
 12. output file -list of all WG integer values (0 or 1) marking gene satisfying the default criterion on down-regulated DEGs, e.g. default: p-adj < 0.05 & FC <= FC<sub>DOWN</sub>.
-13. output file -list of all WG integer values (0 or 1) marking gene satisfying the default criterion on non-DEGs, e.g. default: p-adj > 0.05 &  FC<sub>DOWN</sub> <= FC <= FC<sub>UP</sub>.
-14. integer value - marks 0 / 1 indicate absence / presence of a swap between up- and down-regultated DEGs in output data
-15. integer value - marks 1 / -1 indicate taking DEGs with the highest/lowest values of |log2fold|, default values 1. This option is required to study fold-specific distribution of enriched TFBS motifs in DEGs with distinct |log2fold| values.
-16. integer value - mark randomization. 0 / 1 values indicate that output data include real DEGs & non-DEGs / randomization implies permutation of real DEGs & non-DEGs (shuffling of gene indices)
-17. input file mononucleotide content of whole gene promoter set (argument #5), file contains two columns marking the number of (A+T) and (G+C) nucleotides
-18. input file dinonucleotide content of whole gene promoter set (argument #5), file contains ten columns marking the number of {(AA + TT), (AC + GT), (AG + CT), AT, (CA + TG), (CC + GG), CG, (GA + TC), GC, TA} dinucleotides
-19. integer value, approach to take into account a dinucleotide bias. Values of {1, 4 and 10} mean that {only one dinucleotide type CG, four types {CG 4AT,TA,CG,GC}, or all ten types} are taken into discriminant analysis space
+13. output file -list of all WG integer values (0 or 1) marking gene satisfying the default criterion on non-DEGs for up-regulated DEGs, e.g. default: p-adj > 0.05 &  FC<sub>DOWN</sub> <= FC <= FC<sub>UP</sub>.
+14. output file -list of all WG integer values (0 or 1) marking gene satisfying the default criterion on non-DEGs for up-regulated DEGs, e.g. default: p-adj > 0.05 &  FC<sub>DOWN</sub> <= FC <= FC<sub>UP</sub>.
+15. integer value - marks 0 / 1 indicate absence / presence of a swap between up- and down-regultated DEGs in output data
+16. integer value - marks 1 / -1 indicate taking DEGs with the highest/lowest values of |log2fold|, default values 1. This option is required to study fold-specific distribution of enriched TFBS motifs in DEGs with distinct |log2fold| values.
+17. integer value - mark randomization. 0 / 1 values indicate that output data include real DEGs & non-DEGs / randomization implies permutation of real DEGs & non-DEGs (shuffling of gene indices)
+18. input file mononucleotide content of whole gene promoter set (argument #5), file contains two columns marking the number of (A+T) and (G+C) nucleotides
+19. input file dinonucleotide content of whole gene promoter set (argument #5), file contains ten columns marking the number of {(AA + TT), (AC + GT), (AG + CT), AT, (CA + TG), (CC + GG), CG, (GA + TC), GC, TA} dinucleotides
+20. integer value, approach to take into account a dinucleotide bias. Values of {1, 4 and 10} mean that {only one dinucleotide type CG, four types {CG 4AT,TA,CG,GC}, or all ten types} are taken into discriminant analysis space
 
 This step forms three set of files marking gene portions of up-/down-regulated DEGs and sets of WG genes (non-DEGs).
 
