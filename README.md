@@ -70,16 +70,15 @@ Preliminary computed data are the results of TFBS motif recognition for promoter
 ## Preparation of the lists of DEGs and non-DEGs according to rhe results of RNA-seq
 [table_rnaseq_knife.cpp](https://github.com/parthian-sterlet/gromosega/blob/main/cpp/table_rnaseq_knife.cpp) selects from RNA-seq data the lists of up-/down-regulated DEGs and non-DEGs; among potential non-DEGs with p-adj below a default threshold (0.05, argument #10 of command line) and the maximal/minimal FC values for up-/down-regulated DEGs, non-DEGs are selected by the mononucleotide frequency _f_(G/C) and dinucleotide odd ratios {_ρ_}, the numbers if odd ratios is controlled by the argument #19); optionally each DEGs can be divided into several portion defined by Log<sub>10</sub>FC<sub>DOWN</sub> values (argument #8).
 1. input file - table from RNA-seq experiment with a list of gene IDs and log2Fold (Logarithm of the FoldChange value to a base of 2) and p-adj (adjusted p-value).
-2. integer value - column number of gene IDs in the RNA-seq table (argument #1). Currently, for _H. sapiens_ / _M. musculus_, _A. thaliana_ and _D. melanogaster_ Ensembl gene IDs, TAIR AGI codes and FyBase gene IDs are supported, e.g. ENSG00000160072 / ENSMUSG00000033813,
-AT1G01200 and FBgn0000008.
-3. integer value - column number of log2Fold values in the RNA-seq table (argument #1).
-4. integer value - column number of p-adj values in the RNA-seq table (argument #1).
+2. integer value - column number of gene IDs in the RNA-seq table (argument #1). Currently, for _H. sapiens_ / _M. musculus_, _A. thaliana_ and _D. melanogaster_ Ensembl gene IDs, TAIR AGI codes and FyBase gene IDs are supported, e.g. ENSG00000160072 / ENSMUSG00000033813, AT1G01200 and FBgn0000008.
+3. integer value - a number the column with log2Fold values in the RNA-seq table (argument #1).
+4. integer value - a number the column with p-adj values in the RNA-seq table (argument #1).
 5. input file - the table for whole genome containing gene IDs (presumed these are all WG protein coding genes of genome). Currently for _H. sapiens_ / _M. musculus_, _A. thaliana_ and _D. melanogaster_ protein coding genes for the recent genome releases hg38, mm38, TAIR10 and dm6 are considered.
-6. integer value - the column number of gene IDs in the table for whole genome input file (argument #5).
-7. integer value - number of DEGs per one portion, selected (either up or down), default values 50 or 25 / 500 or 250 are used for the numbers of DEGs portions 10 / 1 (argument #8).
+6. integer value - a number the column with gene IDs in the table for whole genome input file (argument #5).
+7. integer value - number of DEGs per one portion, selected (either up or down), default values 50 or 25 / 500 or 250 are used for the numbers of DEGs portions 10 / 1 (argument #8), value -1 (or any vale below zero) means that all up- or down-regulated DEGs are selected.
 8. integer value - number of DEGs portions, default values 10 / 1 to perform analysis of several portions / one portion.
-9. double value in the range from 0 to 1, an approximated fraction of potential non-DEGs (all genes meeting criteria on p-adj and FC values), that selected to the set of non-DEGs by the discriminant analysis metrics, default value 0.4
-10. double value - threshold for adjusted p-value (p-adj), default value for up-/down-regulated DEGs and not DEGs: p-adj = 0.05.
+9. double value in the range from 0 to 1, a fraction of distribution of DEGs (either up- or down-regulated), that is used to select non-DEGs by the discriminant analysis metrics, default value 0.99
+10. double value - threshold for adjusted p-value (p-adj), default value for up-/down-regulated DEGs and non-DEGs, default value p-adj = 0.05.
 11. output file -list of all WG integer values (0 or 1) marking gene satisfying the default criterion on up-regulated DEGs, e.g. default: p-adj < 0.05 & FC >= FC<sub>UP</sub>. 
 12. output file -list of all WG integer values (0 or 1) marking gene satisfying the default criterion on down-regulated DEGs, e.g. default: p-adj < 0.05 & FC <= FC<sub>DOWN</sub>.
 13. output file -list of all WG integer values (0 or 1) marking gene satisfying the default criterion on non-DEGs for up-regulated DEGs, e.g. default: p-adj > 0.05 &  FC<sub>DOWN</sub> <= FC <= FC<sub>UP</sub>.
@@ -89,9 +88,9 @@ AT1G01200 and FBgn0000008.
 17. integer value - mark randomization. 0 / 1 values indicate that output data include real DEGs & non-DEGs / randomization implies permutation of real DEGs & non-DEGs (shuffling of gene indices)
 18. input file mononucleotide content of whole gene promoter set (argument #5), file contains two columns marking the number of (A+T) and (G+C) nucleotides
 19. input file dinonucleotide content of whole gene promoter set (argument #5), file contains ten columns marking the number of {(AA + TT), (AC + GT), (AG + CT), AT, (CA + TG), (CC + GG), CG, (GA + TC), GC, TA} dinucleotides
-20. integer value, approach to take into account a dinucleotide bias. Values of {1, 4 and 10} mean that {only one dinucleotide type CG, four types {CG 4AT,TA,CG,GC}, or all ten types} are taken into discriminant analysis space
+20. integer value, approach to take into account a dinucleotide bias. Values of {1, 4 and 10} mean that {only one dinucleotide type CG, four types (CG 4AT,TA,CG,GC), or all ten types} are taken into the discriminant analysis space
 
-This step forms three set of files marking gene portions of up-/down-regulated DEGs and sets of WG genes (non-DEGs).
+This step forms the four set of files marking gene portions of up-/down-regulated DEGs and two corresponding sets of non-DEGs.
 
 ## Extraction TFBS recognition data for DEGs and non-DEGs
 [select_lines01.cpp](https://github.com/parthian-sterlet/gromosega/blob/main/cpp/select_lines01.cpp) selects the lines of pre-computed TFBS motif recognition data for all up-/down-regulated DEGs and non-DEGs from the RNA-seq data.
