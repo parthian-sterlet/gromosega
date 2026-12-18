@@ -16,11 +16,11 @@ The source code is written in C++ language. To compile execubables from the sour
 # Repository structure
 Folder [**src**](https://github.com/parthian-sterlet/gromosega/tree/main/src) contains the [major](https://github.com/parthian-sterlet/gromosega/blob/main/src/minimax.cpp) and some supporting C++ source code files.  
 
-Folder [**run**](https://github.com/parthian-sterlet/antinoise/tree/main/run) contains two command lines, implementing the tool pipeline for example RNA-seq data.
+Folder [**run**](https://github.com/parthian-sterlet/gromosega/tree/main/run) contains two command lines, implementing the tool pipeline for example RNA-seq data.
 
 Folder [**examples**](https://github.com/parthian-sterlet/gromosega/tree/main/bin/examples) contains files required as the functional examples of the tool.
 
-Folder [**genomes**](https://github.com/parthian-sterlet/antinoise/tree/main/genomes) contains whole genome annotations required for mentioned above functional examples. 
+Folder [**genomes**](https://github.com/parthian-sterlet/gromosega/tree/main/genomes) contains whole genome annotations required for mentioned above functional examples. 
 
 # How to compile
 * In Linux system: 
